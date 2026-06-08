@@ -1,5 +1,50 @@
 import { NextResponse } from 'next/server';
 
+async function getAccessToken() {
+  const refreshToken = process.env.SAS_REFRESH_TOKEN;
+  // Try to parse the base URL from the API URL, default to VFL-028 if not set
+  let baseUrl = 'https://vfl-028.engage.sas.com';
+  try {
+    if (process.env.SAS_API_URL) {
+      baseUrl = new URL(process.env.SAS_API_URL).origin;
+    }
+  } catch (e) {
+    console.error("Invalid SAS_API_URL format");
+  }
+
+  // If no refresh token is configured, gracefully fall back to the static token
+  if (!refreshToken) {
+    return process.env.SAS_TOKEN;
+  }
+
+  const tokenUrl = `${baseUrl}/SASLogon/oauth/token`;
+  
+  try {
+    const response = await fetch(tokenUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Authorization': 'Basic ' + Buffer.from('sas.cli:').toString('base64')
+      },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken
+      })
+    });
+
+    if (!response.ok) {
+      console.error('Failed to automatically refresh token:', await response.text());
+      return process.env.SAS_TOKEN; // Fallback
+    }
+
+    const data = await response.json();
+    return data.access_token;
+  } catch (error) {
+    console.error('Error refreshing token:', error);
+    return process.env.SAS_TOKEN; // Fallback
+  }
+}
+
 export async function POST(request) {
   try {
     const data = await request.json();
@@ -147,11 +192,11 @@ export async function POST(request) {
     };
 
     // 6. Make secure request to SAS Viya
-    const token = process.env.SAS_TOKEN;
+    const token = await getAccessToken();
     const sasUrl = process.env.SAS_API_URL || 'https://vfl-028.engage.sas.com/microanalyticScore/modules/gradientboosting_otsi/steps/score';
     
     if (!token) {
-      return NextResponse.json({ error: "SAS_TOKEN is not configured in .env.local" }, { status: 500 });
+      return NextResponse.json({ error: "SAS authentication credentials are not configured in .env.local" }, { status: 500 });
     }
 
     const sasResponse = await fetch(sasUrl, {
