@@ -148,11 +148,13 @@ export async function POST(request) {
 
     // 6. Make secure request to SAS Viya
     const token = process.env.SAS_TOKEN;
+    const sasUrl = process.env.SAS_API_URL || 'https://vfl-028.engage.sas.com/microanalyticScore/modules/gradientboosting_otsi/steps/score';
+    
     if (!token) {
       return NextResponse.json({ error: "SAS_TOKEN is not configured in .env.local" }, { status: 500 });
     }
 
-    const sasResponse = await fetch('https://vfl-028.engage.sas.com/microanalyticScore/modules/gradientboosting_otsi/steps/score', {
+    const sasResponse = await fetch(sasUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
